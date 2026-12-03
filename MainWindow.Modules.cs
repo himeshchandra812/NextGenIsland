@@ -518,19 +518,34 @@ public partial class MainWindow
     private void WhenCycle_Click(object sender, RoutedEventArgs e)
     {
         _whenIndex = (_whenIndex + 1) % WhenOptions.Length;
-        WhenButton.Content = WhenOptions[_whenIndex].Label;
+        UpdateComposerChips();
     }
 
     private void RepeatCycle_Click(object sender, RoutedEventArgs e)
     {
         _repeatIndex = (_repeatIndex + 1) % RepeatOptions.Length;
-        RepeatButton.Content = RepeatOptions[_repeatIndex];
+        UpdateComposerChips();
+    }
+
+    // The time chip always shows; the repeat chip only makes sense once a time is chosen.
+    private void UpdateComposerChips()
+    {
+        WhenText.Text = WhenOptions[_whenIndex].Label;
+        RepeatText.Text = RepeatOptions[_repeatIndex];
+        RepeatButton.Visibility = WhenOptions[_whenIndex].Minutes == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ReminderInput_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) { AddReminder(); e.Handled = true; }
     }
+
+    private void ReminderInput_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+        => ReminderPlaceholder.Visibility = ReminderInput.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    // The composer gets a brighter outline while you type in it.
+    private void ReminderInput_FocusChanged(object sender, KeyboardFocusChangedEventArgs e)
+        => ReminderComposer.BorderBrush = ReminderInput.IsKeyboardFocused ? Rgba(0x8C, 0xFF, 0xFF, 0xFF) : Rgba(0x26, 0xFF, 0xFF, 0xFF);
 
     private void AddReminder_Click(object sender, RoutedEventArgs e) => AddReminder();
 
@@ -551,6 +566,10 @@ public partial class MainWindow
             Repeat = due.HasValue ? RepeatOptions[_repeatIndex] : "Once"
         });
         ReminderInput.Clear();
+        _whenIndex = 0;      // every new reminder starts again from "No time" / "Once"
+        _repeatIndex = 0;
+        UpdateComposerChips();
+        _remOffset = 0;
         SaveReminders();
         RenderReminders();
     }
@@ -585,104 +604,168 @@ public partial class MainWindow
                 label.Text = DueLabel(r);
     }
 
+    // The grey line under a reminder: "Today, 4:15 PM", "Tomorrow, 9:00 AM . Daily", "Overdue . 9:00 AM", "4:32 left".
     private string DueLabel(ReminderItem r)
     {
+        var now = DateTime.Now;
         if (r.TimerSeconds > 0)
         {
-            var now = DateTime.Now;
             if (r.PausedSeconds.HasValue) return "Paused " + TimeLeftText(r.PausedSeconds.Value);
             if (r.Due.HasValue && r.Due.Value > now) return TimeLeftText((r.Due.Value - now).TotalSeconds) + " left";
             if (r.Due.HasValue) return "Finished";
         }
         if (!r.Due.HasValue) return "";
+
         var d = r.Due.Value;
-        string when = d.Date == DateTime.Today ? ClockText(d) : d.ToString("ddd ") + ClockText(d);
-        return r.Repeat == "Once" ? when : when + " - " + r.Repeat;
+        string day = d.Date == now.Date ? "Today"
+                   : d.Date == now.Date.AddDays(1) ? "Tomorrow"
+                   : d.Date == now.Date.AddDays(-1) ? "Yesterday"
+                   : d.ToString("ddd d MMM");
+        string when = d <= now
+            ? "Overdue \u00B7 " + (d.Date == now.Date ? ClockText(d) : day + ", " + ClockText(d))
+            : day + ", " + ClockText(d);
+        return r.Repeat == "Once" ? when : when + " \u00B7 " + r.Repeat;
+    }
+
+    private const int ReminderPageSize = 3;
+    private int _remOffset;
+
+    // Soonest first (overdue ones lead); reminders without a time come last, newest first.
+    private List<ReminderItem> SortedReminders()
+    {
+        var now = DateTime.Now;
+        return _reminders
+            .OrderBy(r => r.PausedSeconds.HasValue ? now.AddSeconds(r.PausedSeconds.Value) : r.Due ?? DateTime.MaxValue)
+            .ToList();
+    }
+
+    // Mouse wheel pages through the list, one reminder at a time.
+    private void ReminderArea_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_reminders.Count <= ReminderPageSize) return;
+        int next = Math.Max(0, Math.Min(_reminders.Count - ReminderPageSize, _remOffset + (e.Delta < 0 ? 1 : -1)));
+        if (next != _remOffset) { _remOffset = next; RenderReminders(); }
+        e.Handled = true;
     }
 
     private void RenderReminders()
     {
         ReminderItems.Children.Clear();
         _timerRowLabels.Clear();
-        const int maxShown = 2;
+
+        var all = SortedReminders();
         var now = DateTime.Now;
-        foreach (var r in _reminders.Take(maxShown))
+        _remOffset = Math.Max(0, Math.Min(_remOffset, Math.Max(0, all.Count - ReminderPageSize)));
+        foreach (var r in all.Skip(_remOffset).Take(ReminderPageSize))
+            ReminderItems.Children.Add(MakeReminderRow(r, now));
+
+        ReminderEmptyText.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int overdue = all.Count(r => !r.PausedSeconds.HasValue && r.Due.HasValue && r.Due.Value <= now);
+        ReminderCountText.Text = all.Count == 0 ? ""
+            : (all.Count == 1 ? "1 reminder" : all.Count + " reminders") + (overdue > 0 ? " \u00B7 " + overdue + " overdue" : "");
+        ReminderPageText.Text = all.Count > ReminderPageSize
+            ? (_remOffset + 1) + "-" + Math.Min(all.Count, _remOffset + ReminderPageSize) + " of " + all.Count
+            : "";
+    }
+
+    private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+    // One row: a round "done" button, the text with its time underneath, and snooze / delete that appear on hover
+    // (always visible on overdue rows, which need attention).
+    private UIElement MakeReminderRow(ReminderItem r, DateTime now)
+    {
+        bool isTimer = r.TimerSeconds > 0;
+        bool overdue = !r.PausedSeconds.HasValue && r.Due.HasValue && r.Due.Value <= now;
+        var amber = new SolidColorBrush(Color.FromRgb(255, 159, 10));
+
+        // Left: round button that completes the reminder (a check mark appears on hover).
+        var tick = new TextBlock
         {
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            bool overdue = r.Due.HasValue && r.Due.Value <= now;
-            var dock = new DockPanel { LastChildFill = true };
-            var due = new TextBlock
+            Text = "\uE73E", FontFamily = IconFont, FontSize = 10, Foreground = Brushes.White, Opacity = 0,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        var check = new Button
+        {
+            Style = (Style)FindResource("IconButton"), Width = 26, Height = 26, Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center, Tag = r.Id,
+            ToolTip = isTimer ? "Cancel timer" : r.Repeat != "Once" && r.Due.HasValue ? "Done (schedules the next one)" : "Mark as done",
+            Content = new Border
             {
-                Text = DueLabel(r),
-                FontSize = 10.5,
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = overdue
-                    ? new SolidColorBrush(Color.FromRgb(255, 159, 10))
-                    : new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF))
-            };
-            DockPanel.SetDock(due, Dock.Right);
-            dock.Children.Add(due);
-            if (r.TimerSeconds > 0) _timerRowLabels[r.Id] = due;
-            dock.Children.Add(new TextBlock
-            {
-                Text = r.Text,
-                Foreground = Brushes.White,
-                FontSize = 12.5,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                ToolTip = r.Text,
-                VerticalAlignment = VerticalAlignment.Center
-            });
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1.6),
+                BorderBrush = overdue ? amber : Rgba(0x8C, 0xFF, 0xFF, 0xFF), Child = tick
+            }
+        };
+        check.Click += ReminderDone_Click;
+        check.MouseEnter += (_, _) => tick.Opacity = 1;
+        check.MouseLeave += (_, _) => tick.Opacity = 0;
 
-            var card = new Border
-            {
-                Background = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)),
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(12, 6, 12, 6),
-                Child = dock
-            };
+        // Middle: text and the line underneath.
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(new TextBlock
+        {
+            Text = r.Text, Foreground = Brushes.White, FontSize = 12.5,
+            TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = r.Text
+        });
+        var sub = new TextBlock
+        {
+            Text = DueLabel(r), FontSize = 10.5, Margin = new Thickness(0, 1, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = overdue ? amber : Rgba(0x99, 0xFF, 0xFF, 0xFF)
+        };
+        sub.Visibility = sub.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        texts.Children.Add(sub);
+        if (isTimer) _timerRowLabels[r.Id] = sub;
 
+        // Right: snooze (not for timers) and delete.
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (r.Due.HasValue && !isTimer)
+        {
             var snooze = new Button
             {
-                Content = "Snooze",
-                Style = (Style)FindResource("GlassPill"),
-                Padding = new Thickness(12, 5, 12, 5),
-                Margin = new Thickness(6, 0, 0, 0),
-                ToolTip = "Remind again in 10 minutes",
-                Tag = r.Id,
-                Visibility = r.Due.HasValue ? Visibility.Visible : Visibility.Collapsed
+                Style = (Style)FindResource("IconButton"), Width = 24, Height = 24, Tag = r.Id, ToolTip = "Snooze 10 minutes",
+                Content = new System.Windows.Shapes.Path
+                {
+                    Data = (Geometry)FindResource("IconAlarm"), Width = 12, Height = 12, Stretch = Stretch.Uniform,
+                    Stroke = Rgba(0xCC, 0xFF, 0xFF, 0xFF), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round,
+                    StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+                }
             };
             snooze.Click += ReminderSnooze_Click;
-
-            var done = new Button
-            {
-                Content = "Done",
-                Style = (Style)FindResource("GlassPill"),
-                Padding = new Thickness(12, 5, 12, 5),
-                Margin = new Thickness(6, 0, 0, 0),
-                Tag = r.Id
-            };
-            done.Click += ReminderDone_Click;
-
-            Grid.SetColumn(snooze, 1);
-            Grid.SetColumn(done, 2);
-            row.Children.Add(card);
-            row.Children.Add(snooze);
-            row.Children.Add(done);
-            ReminderItems.Children.Add(row);
+            actions.Children.Add(snooze);
         }
-        if (_reminders.Count > maxShown)
-            ReminderItems.Children.Add(new TextBlock
-            {
-                Text = "+" + (_reminders.Count - maxShown) + " more",
-                Foreground = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)),
-                FontSize = 10.5
-            });
-        ReminderEmptyText.Visibility = _reminders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var delete = new Button
+        {
+            Style = (Style)FindResource("IconButton"), Width = 24, Height = 24, Tag = r.Id, FontSize = 10.5,
+            Foreground = Rgba(0xCC, 0xFF, 0xFF, 0xFF), Content = "\uE711", ToolTip = isTimer ? "Cancel timer" : "Delete"
+        };
+        delete.Click += ReminderDelete_Click;
+        actions.Children.Add(delete);
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(texts, 1);
+        Grid.SetColumn(actions, 2);
+        grid.Children.Add(check);
+        grid.Children.Add(texts);
+        grid.Children.Add(actions);
+
+        var card = new Border
+        {
+            Height = 34, Margin = new Thickness(0, 0, 0, 3), Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(11),
+            Background = Rgba(0x14, 0xFF, 0xFF, 0xFF), Child = grid
+        };
+        void Reveal(bool on)
+        {
+            actions.Opacity = on ? 1.0 : 0.0;
+            actions.IsHitTestVisible = on;
+            card.Background = Rgba(on ? (byte)0x1F : (byte)0x14, 0xFF, 0xFF, 0xFF);
+        }
+        Reveal(overdue);
+        card.MouseEnter += (_, _) => Reveal(true);
+        card.MouseLeave += (_, _) => Reveal(overdue);
+        return card;
     }
 
     private void ReminderSnooze_Click(object sender, RoutedEventArgs e)
@@ -695,6 +778,18 @@ public partial class MainWindow
         _alerted.Remove(r.Id);
         SaveReminders();
         RenderReminders();
+    }
+
+    private void ReminderDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string id }) return;
+        var r = _reminders.FirstOrDefault(x => x.Id == id);
+        if (r == null) return;
+        _reminders.Remove(r);
+        _alerted.Remove(r.Id);
+        SaveReminders();
+        RenderReminders();
+        UpdateCompactText();   // a cancelled timer leaves the pill straight away
     }
 
     private void ReminderDone_Click(object sender, RoutedEventArgs e)
@@ -715,9 +810,11 @@ public partial class MainWindow
         else
         {
             _reminders.Remove(r);
+            _alerted.Remove(r.Id);
         }
         SaveReminders();
         RenderReminders();
+        UpdateCompactText();
     }
 
     // ---------------------------------------------------------------- AI agents

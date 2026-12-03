@@ -899,28 +899,66 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <Grid Margin="0,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ReminderInput" Padding="12,7" Background="#1AFFFFFF" BorderBrush="#26FFFFFF"
-                                         Foreground="White" CaretBrush="White" KeyDown="ReminderInput_KeyDown"/>
-                                <Button x:Name="WhenButton" Grid.Column="1" Style="{StaticResource GlassPill}" Content="No time" Padding="8,7"
-                                        Margin="6,0,0,0" MinWidth="72" ToolTip="When it is due (click to change)" Click="WhenCycle_Click"/>
-                                <Button x:Name="RepeatButton" Grid.Column="2" Style="{StaticResource GlassPill}" Content="Once" Padding="8,7"
-                                        Margin="4,0,0,0" MinWidth="54" ToolTip="Repeat (click to change)" Click="RepeatCycle_Click"/>
-                                <Button Grid.Column="3" Style="{StaticResource GlassPill}" Content="Add" Padding="12,7"
-                                        Margin="4,0,0,0" Click="AddReminder_Click"/>
+
+                            <!-- Composer: type, pick a time, add -->
+                            <Border x:Name="ReminderComposer" Margin="0,0,0,8" Padding="3" CornerRadius="12"
+                                    Background="#1AFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid VerticalAlignment="Center">
+                                        <TextBox x:Name="ReminderInput" Background="Transparent" BorderThickness="0" Foreground="White"
+                                                 CaretBrush="White" FontSize="12.5" Padding="8,4" MaxLength="120" VerticalContentAlignment="Center"
+                                                 KeyDown="ReminderInput_KeyDown" TextChanged="ReminderInput_TextChanged"
+                                                 GotKeyboardFocus="ReminderInput_FocusChanged" LostKeyboardFocus="ReminderInput_FocusChanged"/>
+                                        <TextBlock x:Name="ReminderPlaceholder" Text="Add a reminder" Foreground="#66FFFFFF" FontSize="12.5"
+                                                   Margin="12,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
+                                    </Grid>
+                                    <Button x:Name="WhenButton" Grid.Column="1" Style="{StaticResource GlassPill}" Padding="9,5" Margin="4,0,0,0"
+                                            ToolTip="When it is due (click to change)" Click="WhenCycle_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{StaticResource IconAlarm}" Width="13" Height="13" Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
+                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="WhenText" Text="No time" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="RepeatButton" Grid.Column="2" Style="{StaticResource GlassPill}" Padding="9,5" Margin="4,0,0,0"
+                                            Visibility="Collapsed" ToolTip="Repeat (click to change)" Click="RepeatCycle_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE8EE;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="RepeatText" Text="Once" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Border Grid.Column="3" Width="28" Height="28" CornerRadius="14" Background="White" Margin="6,0,1,0" VerticalAlignment="Center">
+                                        <Button Style="{StaticResource IconButton}" Content="&#xE710;" Width="28" Height="28" FontSize="12"
+                                                Foreground="#FF0B0E13" ToolTip="Add reminder" Click="AddReminder_Click"/>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- List: newest due first, mouse wheel pages through it -->
+                            <Grid Grid.Row="1" Background="Transparent" MouseWheel="ReminderArea_MouseWheel">
+                                <StackPanel x:Name="ReminderEmptyText" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconAlarm}" Width="26" Height="26" Stretch="Uniform" Stroke="#40FFFFFF" StrokeThickness="1.6"
+                                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="No reminders" Foreground="#B3FFFFFF" FontSize="12.5" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                                    <TextBlock Text="Type above, or say &quot;remind me in 10 minutes to...&quot;" Foreground="#80FFFFFF" FontSize="10.5"
+                                               HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <StackPanel x:Name="ReminderItems" VerticalAlignment="Top"/>
                             </Grid>
-                            <Grid Grid.Row="1">
-                                <TextBlock x:Name="ReminderEmptyText" Text="Nothing to remember. Type above and press Enter."
-                                           Foreground="#80FFFFFF" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <StackPanel x:Name="ReminderItems"/>
-                            </Grid>
+
+                            <DockPanel Grid.Row="2" Margin="2,3,2,0">
+                                <TextBlock x:Name="ReminderPageText" DockPanel.Dock="Right" Foreground="#80FFFFFF" FontSize="10.5" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ReminderCountText" Foreground="#99FFFFFF" FontSize="10.5" VerticalAlignment="Center"/>
+                            </DockPanel>
                         </Grid>
 
                         <!-- AI AGENTS -->
