@@ -917,7 +917,7 @@
                                                  CaretBrush="White" FontSize="12.5" Padding="8,4" MaxLength="120" VerticalContentAlignment="Center"
                                                  KeyDown="ReminderInput_KeyDown" TextChanged="ReminderInput_TextChanged"
                                                  GotKeyboardFocus="ReminderInput_FocusChanged" LostKeyboardFocus="ReminderInput_FocusChanged"/>
-                                        <TextBlock x:Name="ReminderPlaceholder" Text="Add a reminder" Foreground="#66FFFFFF" FontSize="12.5"
+                                        <TextBlock x:Name="ReminderPlaceholder" Text="Add a reminder, e.g. call mom at 6 pm" Foreground="#66FFFFFF" FontSize="12.5" TextTrimming="CharacterEllipsis"
                                                    Margin="12,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
                                     </Grid>
                                     <Button x:Name="WhenButton" Grid.Column="1" Style="{StaticResource GlassPill}" Padding="9,5" Margin="4,0,0,0"

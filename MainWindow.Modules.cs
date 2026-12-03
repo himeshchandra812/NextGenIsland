@@ -559,11 +559,20 @@ public partial class MainWindow
         if (minutes > 0) due = DateTime.Now.AddMinutes(minutes);
         else if (minutes < 0) due = DateTime.Today.AddDays(1).AddHours(9);
 
+        // No time picked with the chip: understand a time typed in the text ("call mom in 10 minutes", "gym at 6 pm").
+        string? typedRepeat = null;
+        if (minutes == 0 && NextGenIsland.Core.TypedReminderParser.Parse(text, DateTime.Now) is { } typed)
+        {
+            text = typed.Text;
+            due = typed.Due;
+            typedRepeat = typed.Repeat;
+        }
+
         _reminders.Insert(0, new ReminderItem
         {
             Text = text.Length > 120 ? text.Substring(0, 120) : text,
             Due = due,
-            Repeat = due.HasValue ? RepeatOptions[_repeatIndex] : "Once"
+            Repeat = due.HasValue ? typedRepeat ?? RepeatOptions[_repeatIndex] : "Once"
         });
         ReminderInput.Clear();
         _whenIndex = 0;      // every new reminder starts again from "No time" / "Once"
