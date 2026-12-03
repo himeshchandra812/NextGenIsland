@@ -6,7 +6,7 @@ public enum VoiceActionKind
 {
     Open, SetVolume, VolumeDelta, Mute, Unmute, SetBrightness, BrightnessDelta,
     Remind, Timer, CancelTimer, TimerLeft, PauseTimer, ResumeTimer, AddTimerTime,
-    SnoozeReminder, CompleteReminder, ListReminders, ClearNotifications, FindFile, DarkMode, Wifi, Bluetooth, PowerMode,
+    SnoozeReminder, CompleteReminder, ListReminders, ClearNotifications, ReadNotifications, StopReading, FindFile, DarkMode, Wifi, Bluetooth, PowerMode,
     MediaPlay, MediaPause, MediaNext, MediaPrevious,
     Unknown
 }
@@ -191,6 +191,13 @@ public static class VoiceCommands
             return One(VoiceActionKind.ListReminders);
         if (Regex.IsMatch(p, @"^(?:clear|dismiss|delete|remove)\s+(?:all\s+)?(?:my\s+|the\s+)?notifications?$"))
             return One(VoiceActionKind.ClearNotifications);
+
+        // Read aloud: "read my notifications" (the 3 newest), "read the last notification" (just 1), "stop reading".
+        if (Regex.IsMatch(p, @"^(?:stop|cancel)\s+(?:reading|talking|speaking)\b|^(?:be quiet|quiet|silence|shut up)$"))
+            return One(VoiceActionKind.StopReading);
+        if (Regex.IsMatch(p, @"^(?:read|speak|say)\b.*\bnotifications?\b")
+            || Regex.IsMatch(p, @"^(?:whats|what(?:\s+are|\s+is)?|do i have any|any|are there any)\b.*\bnotifications?\b"))
+            return One(VoiceActionKind.ReadNotifications, Regex.IsMatch(p, @"\bnotifications\b") ? 3 : 1);
 
         // Timer: "set a timer for 5 minutes", "5 minute timer"
         if (Regex.IsMatch(p, @"\btimer\b"))

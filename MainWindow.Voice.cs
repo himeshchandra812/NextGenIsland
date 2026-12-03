@@ -75,6 +75,7 @@ public partial class MainWindow
         try { UnregisterHotKey(new WindowInteropHelper(this).Handle, VoiceHotkeyId); } catch { }
         _voiceRecorder.Dispose();
         _stt?.Dispose();
+        _speaker.Dispose();
     }
 
     private void VoiceButton_Click(object sender, RoutedEventArgs e) => OnVoiceTrigger(false);
@@ -109,6 +110,7 @@ public partial class MainWindow
 
             // Hold-to-talk only when the hotkey started this and Space is still down (the first-run download prompt can delay it).
             bool hold = fromHotkey && _settings.VoiceHoldToTalk && (GetAsyncKeyState((int)VkSpace) & 0x8000) != 0;
+            _speaker.Stop();   // stop reading aloud when you start talking
             ShowVoice("listening", hold ? "Listening\u2026 release to send" : "Listening\u2026");
             _voiceListening = true;
             if (hold) { _holdStart = DateTime.UtcNow; _holdTimer.Start(); }

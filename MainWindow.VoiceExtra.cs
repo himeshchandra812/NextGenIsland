@@ -99,6 +99,27 @@ public partial class MainWindow
                 _notificationService.ClearHistory();
                 return ("Notifications cleared", true);
             }
+            case VoiceActionKind.ReadNotifications:
+            {
+                var history = _notificationService.History;
+                var items = history.Take(a.Value > 0 ? a.Value : 3).ToList();
+                if (items.Count == 0) return ("No notifications", true);
+                try
+                {
+                    await _speaker.SpeakAsync(NotificationSpeech(items, history.Count - items.Count));
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Write("Could not read notifications aloud", ex);
+                    return ("Couldn't read aloud", false);
+                }
+                return (items.Count == 1 ? "Reading the latest notification" : "Reading " + items.Count + " notifications", true);
+            }
+            case VoiceActionKind.StopReading:
+            {
+                _speaker.Stop();
+                return ("Stopped", true);
+            }
             case VoiceActionKind.Remind:
             {
                 string text = string.IsNullOrWhiteSpace(a.Text) ? "Reminder" : Capitalize(a.Text);
@@ -181,6 +202,33 @@ public partial class MainWindow
         });
         SaveReminders();
         RefreshAfterReminderChange();
+    }
+
+    private readonly Speaker _speaker = new();
+
+    // What is said for "read my notifications": newest first, each as "App. Title. Message.", then how many were left out.
+    private static string NotificationSpeech(IReadOnlyList<IslandNotification> items, int notRead)
+    {
+        static string Clean(string s)
+        {
+            s = System.Text.RegularExpressions.Regex.Replace(s ?? "", @"https?://\S+", "a link");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+            return s.Length <= 200 ? s : s[..200];
+        }
+
+        var parts = new List<string>();
+        foreach (var n in items)
+        {
+            string app = Clean(n.AppName), title = Clean(n.Title), message = Clean(n.Message);
+            var line = new List<string>();
+            if (app.Length > 0) line.Add(app);
+            if (title.Length > 0 && !string.Equals(title, app, StringComparison.OrdinalIgnoreCase)) line.Add(title);
+            if (message.Length > 0 && !string.Equals(message, title, StringComparison.OrdinalIgnoreCase)) line.Add(message);
+            if (line.Count > 0) parts.Add(string.Join(". ", line) + ".");
+        }
+        if (parts.Count == 0) return "Your notifications are empty.";
+        if (notRead > 0) parts.Add(notRead == 1 ? "And one more." : "And " + notRead + " more.");
+        return string.Join(" ", parts);
     }
 
     // The reminder a spoken "snooze" or "done" applies to: the first in the Reminders list (overdue ones lead), never a timer.
