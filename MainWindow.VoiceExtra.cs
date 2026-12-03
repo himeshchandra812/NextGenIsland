@@ -68,6 +68,37 @@ public partial class MainWindow
                 RefreshAfterReminderChange();
                 return ("Added " + DurationText(a.Value) + " to the timer", true);
             }
+            case VoiceActionKind.SnoozeReminder:
+            {
+                var r = NextReminder(requireTime: true);   // the one that is due (or overdue) first
+                if (r == null) return ("No reminder to snooze", false);
+                r.Due = DateTime.Now.AddSeconds(a.Value);
+                _alerted.Remove(r.Id);
+                SaveReminders();
+                RefreshAfterReminderChange();
+                return ("Snoozed " + DurationText(a.Value) + ": " + ShortText(r.Text), true);
+            }
+            case VoiceActionKind.CompleteReminder:
+            {
+                var r = NextReminder(requireTime: false);
+                if (r == null) return ("No reminder to finish", false);
+                CompleteReminder(r);
+                return ("Done: " + ShortText(r.Text), true);
+            }
+            case VoiceActionKind.ListReminders:
+            {
+                var open = SortedReminders().Where(x => x.TimerSeconds == 0).ToList();
+                if (open.Count == 0) return ("No reminders", true);
+                string due = DueLabel(open[0]);
+                string head = open.Count == 1 ? "1 reminder" : open.Count + " reminders";
+                return (head + ". Next: " + ShortText(open[0].Text) + (due.Length > 0 ? ", " + due : ""), true);
+            }
+            case VoiceActionKind.ClearNotifications:
+            {
+                if (_notificationService.History.Count == 0) return ("No notifications", true);
+                _notificationService.ClearHistory();
+                return ("Notifications cleared", true);
+            }
             case VoiceActionKind.Remind:
             {
                 string text = string.IsNullOrWhiteSpace(a.Text) ? "Reminder" : Capitalize(a.Text);
@@ -151,6 +182,31 @@ public partial class MainWindow
         SaveReminders();
         RefreshAfterReminderChange();
     }
+
+    // The reminder a spoken "snooze" or "done" applies to: the first in the Reminders list (overdue ones lead), never a timer.
+    private ReminderItem? NextReminder(bool requireTime)
+        => SortedReminders().FirstOrDefault(x => x.TimerSeconds == 0 && (!requireTime || x.Due.HasValue));
+
+    // Same as pressing a row's round "done" button: a repeating reminder moves to its next time, any other one is removed.
+    private void CompleteReminder(ReminderItem r)
+    {
+        if (r.Due.HasValue && r.Repeat != "Once")
+        {
+            var step = r.Repeat == "Weekly" ? TimeSpan.FromDays(7) : TimeSpan.FromDays(1);
+            var next = r.Due.Value + step;
+            while (next <= DateTime.Now) next += step;
+            r.Due = next;
+        }
+        else
+        {
+            _reminders.Remove(r);
+        }
+        _alerted.Remove(r.Id);
+        SaveReminders();
+        RefreshAfterReminderChange();
+    }
+
+    private static string ShortText(string s) => s.Length <= 32 ? s : s[..31] + "...";
 
     private void RefreshAfterReminderChange()
     {

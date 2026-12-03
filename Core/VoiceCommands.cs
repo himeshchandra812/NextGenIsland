@@ -5,7 +5,8 @@ namespace NextGenIsland.Core;
 public enum VoiceActionKind
 {
     Open, SetVolume, VolumeDelta, Mute, Unmute, SetBrightness, BrightnessDelta,
-    Remind, Timer, CancelTimer, TimerLeft, PauseTimer, ResumeTimer, AddTimerTime, FindFile, DarkMode, Wifi, Bluetooth, PowerMode,
+    Remind, Timer, CancelTimer, TimerLeft, PauseTimer, ResumeTimer, AddTimerTime,
+    SnoozeReminder, CompleteReminder, ListReminders, ClearNotifications, FindFile, DarkMode, Wifi, Bluetooth, PowerMode,
     MediaPlay, MediaPause, MediaNext, MediaPrevious,
     Unknown
 }
@@ -174,6 +175,22 @@ public static class VoiceCommands
                 || Regex.IsMatch(p, @"\b(left|remaining)\b.*\btimers?\b"))
                 return One(VoiceActionKind.TimerLeft);
         }
+
+        // Reminder control: "snooze the reminder", "mark the reminder done", "what are my reminders", "clear notifications".
+        // These sit above the reminder-creation rule below, which treats anything that starts with "reminder" as a new reminder.
+        if (Regex.IsMatch(p, @"^snooze\b"))
+        {
+            bool hasLength = TryDuration(NumberWordsToDigits(p), out int snoozeSeconds, out _);
+            return One(VoiceActionKind.SnoozeReminder, hasLength ? snoozeSeconds : 600);   // 10 minutes unless a length is given
+        }
+        if (Regex.IsMatch(p, @"^(?:mark\s+(?:the\s+|my\s+|this\s+|that\s+)?(?:reminder|it)\s+(?:as\s+)?(?:done|complete|completed|finished)"
+                           + @"|(?:complete|finish|dismiss|tick off|check off)\s+(?:the\s+|my\s+|this\s+|that\s+|current\s+)?reminder"
+                           + @"|reminder\s+(?:done|completed))$"))
+            return One(VoiceActionKind.CompleteReminder);
+        if (!p.StartsWith("remind") && Regex.IsMatch(p, @"^(?:whats|what(?:\s+are|\s+is)?|which|show|list|read|tell|do i have|how many)\b.*\breminders?\b"))
+            return One(VoiceActionKind.ListReminders);
+        if (Regex.IsMatch(p, @"^(?:clear|dismiss|delete|remove)\s+(?:all\s+)?(?:my\s+|the\s+)?notifications?$"))
+            return One(VoiceActionKind.ClearNotifications);
 
         // Timer: "set a timer for 5 minutes", "5 minute timer"
         if (Regex.IsMatch(p, @"\btimer\b"))
