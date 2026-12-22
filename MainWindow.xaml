@@ -921,7 +921,7 @@
                                                    Margin="12,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center"/>
                                     </Grid>
                                     <Button x:Name="WhenButton" Grid.Column="1" Style="{StaticResource GlassPill}" Padding="9,5" Margin="4,0,0,0"
-                                            ToolTip="When it is due (click to change)" Click="WhenCycle_Click">
+                                            ToolTip="Pick a time" Click="WhenButton_Click">
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{StaticResource IconAlarm}" Width="13" Height="13" Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
                                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,5,0" VerticalAlignment="Center"/>
@@ -949,11 +949,42 @@
                                           StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center"/>
                                     <TextBlock Text="No reminders" Foreground="#B3FFFFFF" FontSize="12.5" FontWeight="SemiBold"
                                                HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                                    <TextBlock Text="Type above, or say &quot;remind me in 10 minutes to...&quot;" Foreground="#80FFFFFF" FontSize="10.5"
+                                    <TextBlock Text="Type above, set a time, or say &quot;remind me in 10 minutes to...&quot;" Foreground="#80FFFFFF" FontSize="10.5"
                                                HorizontalAlignment="Center" Margin="0,2,0,0"/>
                                 </StackPanel>
                                 <StackPanel x:Name="ReminderItems" VerticalAlignment="Top"/>
                             </Grid>
+
+                            <!-- Time picker: sits over the list while open -->
+                            <Border x:Name="TimePickerPanel" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Top" Padding="10"
+                                    CornerRadius="14" Background="#F21C1C1E" BorderBrush="#26FFFFFF" BorderThickness="1">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource GlassPill}" Content="No time" Padding="8,3" FontSize="10" Click="PickClear_Click"/>
+                                        <TextBlock Text="Remind me at" Foreground="#99FFFFFF" FontSize="11" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="PickDayButton" Style="{StaticResource GlassPill}" Content="Today" Padding="8,6" MinWidth="76" Click="PickDay_Click"/>
+                                        <StackPanel Orientation="Horizontal" Margin="10,0,0,0">
+                                            <Button Style="{StaticResource GlassPill}" Content="-" Width="22" Height="26" Padding="0" Click="PickHourDown_Click"/>
+                                            <TextBox x:Name="PickHourText" Text="12" Width="34" Padding="0,3" FontSize="15" FontWeight="SemiBold" TextAlignment="Center"
+                                                 Foreground="White" CaretBrush="White" Background="#1AFFFFFF" BorderBrush="#26FFFFFF" MaxLength="2"
+                                                 VerticalContentAlignment="Center" MouseWheel="PickHour_Wheel" GotKeyboardFocus="PickBox_Focus" LostKeyboardFocus="PickHour_Lost" KeyDown="PickBox_KeyDown"/>
+                                            <Button Style="{StaticResource GlassPill}" Content="+" Width="22" Height="26" Padding="0" Click="PickHourUp_Click"/>
+                                        </StackPanel>
+                                        <TextBlock Text=":" Foreground="#99FFFFFF" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="4,0,4,2"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource GlassPill}" Content="-" Width="22" Height="26" Padding="0" Click="PickMinDown_Click"/>
+                                            <TextBox x:Name="PickMinText" Text="00" Width="34" Padding="0,3" FontSize="15" FontWeight="SemiBold" TextAlignment="Center"
+                                                 Foreground="White" CaretBrush="White" Background="#1AFFFFFF" BorderBrush="#26FFFFFF" MaxLength="2"
+                                                 VerticalContentAlignment="Center" MouseWheel="PickMin_Wheel" GotKeyboardFocus="PickBox_Focus" LostKeyboardFocus="PickMin_Lost" KeyDown="PickBox_KeyDown"/>
+                                            <Button Style="{StaticResource GlassPill}" Content="+" Width="22" Height="26" Padding="0" Click="PickMinUp_Click"/>
+                                        </StackPanel>
+                                        <Button x:Name="PickAmPmButton" Style="{StaticResource GlassPill}" Content="AM" Padding="8,6" Margin="6,0,0,0" MinWidth="38" Click="PickAmPm_Click"/>
+                                        <Button Style="{StaticResource GlassPill}" Content="Set" Padding="12,6" Margin="8,0,0,0" Background="#3A0A84FF" Click="PickDone_Click"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
 
                             <DockPanel Grid.Row="2" Margin="2,3,2,0">
                                 <TextBlock x:Name="ReminderPageText" DockPanel.Dock="Right" Foreground="#80FFFFFF" FontSize="10.5" VerticalAlignment="Center"/>

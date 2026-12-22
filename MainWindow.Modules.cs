@@ -36,7 +36,7 @@ public partial class MainWindow
 
     private readonly List<ReminderItem> _reminders = new();
     private readonly HashSet<string> _alerted = new();
-    private int _whenIndex, _repeatIndex;
+    private int _repeatIndex;
     private readonly List<string> _shelfFiles = new();
     private readonly string _extraDataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NextGenIsland");
@@ -499,10 +499,6 @@ public partial class MainWindow
 
     // ---------------------------------------------------------------- reminders
 
-    private static readonly (string Label, int Minutes)[] WhenOptions =
-    {
-        ("No time", 0), ("In 10 min", 10), ("In 30 min", 30), ("In 1 hour", 60), ("Tomorrow", -1)
-    };
     private static readonly string[] RepeatOptions = { "Once", "Daily", "Weekly" };
 
     private void SaveReminders()
@@ -515,12 +511,6 @@ public partial class MainWindow
         catch (Exception ex) { Debug.WriteLine("SaveReminders: " + ex.Message); }
     }
 
-    private void WhenCycle_Click(object sender, RoutedEventArgs e)
-    {
-        _whenIndex = (_whenIndex + 1) % WhenOptions.Length;
-        UpdateComposerChips();
-    }
-
     private void RepeatCycle_Click(object sender, RoutedEventArgs e)
     {
         _repeatIndex = (_repeatIndex + 1) % RepeatOptions.Length;
@@ -530,9 +520,9 @@ public partial class MainWindow
     // The time chip always shows; the repeat chip only makes sense once a time is chosen.
     private void UpdateComposerChips()
     {
-        WhenText.Text = WhenOptions[_whenIndex].Label;
+        WhenText.Text = WhenLabel();
         RepeatText.Text = RepeatOptions[_repeatIndex];
-        RepeatButton.Visibility = WhenOptions[_whenIndex].Minutes == 0 ? Visibility.Collapsed : Visibility.Visible;
+        RepeatButton.Visibility = _customDue == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ReminderInput_KeyDown(object sender, KeyEventArgs e)
@@ -554,14 +544,12 @@ public partial class MainWindow
         var text = ReminderInput.Text.Trim();
         if (text.Length == 0) return;
 
-        DateTime? due = null;
-        int minutes = WhenOptions[_whenIndex].Minutes;
-        if (minutes > 0) due = DateTime.Now.AddMinutes(minutes);
-        else if (minutes < 0) due = DateTime.Today.AddDays(1).AddHours(9);
+        TakeTyped();
+        DateTime? due = _customDue;
 
         // No time picked with the chip: understand a time typed in the text ("call mom in 10 minutes", "gym at 6 pm").
         string? typedRepeat = null;
-        if (minutes == 0 && NextGenIsland.Core.TypedReminderParser.Parse(text, DateTime.Now) is { } typed)
+        if (due == null && NextGenIsland.Core.TypedReminderParser.Parse(text, DateTime.Now) is { } typed)
         {
             text = typed.Text;
             due = typed.Due;
@@ -575,9 +563,8 @@ public partial class MainWindow
             Repeat = due.HasValue ? typedRepeat ?? RepeatOptions[_repeatIndex] : "Once"
         });
         ReminderInput.Clear();
-        _whenIndex = 0;      // every new reminder starts again from "No time" / "Once"
-        _repeatIndex = 0;
-        UpdateComposerChips();
+        _repeatIndex = 0;    // every new reminder starts again from "No time" / "Once"
+        ResetTimePicker();
         _remOffset = 0;
         SaveReminders();
         RenderReminders();
